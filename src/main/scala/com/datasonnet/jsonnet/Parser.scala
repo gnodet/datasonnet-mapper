@@ -53,7 +53,8 @@ object Parser{
     Seq("^"),
     Seq("|"),
     Seq("&&"),
-    Seq("||")
+    Seq("||"),
+    Seq("??")
   )
 
   val precedence = precedenceTable
@@ -208,6 +209,7 @@ object Parser{
                   case "&&" => Expr.BinaryOp.`&&`
                   case "||" => Expr.BinaryOp.`||`
                   case "default" => Expr.BinaryOp.`default`
+                  case "??" => Expr.BinaryOp.`??`
                 }
                 result = Expr.BinaryOp(offset, result, op1, rhs)
                 true
@@ -226,15 +228,17 @@ object Parser{
 
   def exprSuffix2[_: P]: P[Expr => Expr] = P(
     Index.flatMapX{i =>
-      CharIn(".[({")./.!.map(_(0)).flatMapX{ c =>
-        (c: @switch) match{
-          case '.' => Pass ~ id.map(x => Expr.Select(i, _: Expr, x))
-          case '[' => Pass ~ (expr.? ~ (":" ~ expr.?).rep ~ "]").map{
+      StringIn("?.", "?[", ".", "[", "(", "{")./.!.flatMapX{ s =>
+        s match{
+          case "?." => Pass ~ id.map(x => Expr.OptSelect(i, _: Expr, x))
+          case "?[" => Pass ~ (expr ~ "]").map(x => Expr.OptLookup(i, _: Expr, x))
+          case "." => Pass ~ id.map(x => Expr.Select(i, _: Expr, x))
+          case "[" => Pass ~ (expr.? ~ (":" ~ expr.?).rep ~ "]").map{
             case (Some(tree), Seq()) => Expr.Lookup(i, _: Expr, tree)
             case (start, ins) => Expr.Slice(i, _: Expr, start, ins.lift(0).flatten, ins.lift(1).flatten)
           }
-          case '(' => Pass ~ (args ~ ")").map(x => Expr.Apply(i, _: Expr, x))
-          case '{' => Pass ~ (objinside ~ "}").map(x => Expr.ObjExtend(i, _: Expr, x))
+          case "(" => Pass ~ (args ~ ")").map(x => Expr.Apply(i, _: Expr, x))
+          case "{" => Pass ~ (objinside ~ "}").map(x => Expr.ObjExtend(i, _: Expr, x))
           case _ => Fail
         }
       }
@@ -370,7 +374,7 @@ object Parser{
 
   def binaryop[_: P] = P(
     StringIn(
-      "<<", ">>", "<=", ">=", "in", "==", "!=", "&&", "||",
+      "<<", ">>", "<=", ">=", "in", "==", "!=", "&&", "||", "??",
       "*", "/", "%", "+", "-", "<", ">", "&", "^", "|", "default"
     )
 

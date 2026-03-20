@@ -97,8 +97,10 @@ class Evaluator(parseCacheP: collection.mutable.Map[String, fastparse.Parsed[(Ex
       case Apply(offset, value, Args(args)) => visitApply(offset, value, args)
 
       case Select(offset, value, name) => visitSelect(offset, value, name, tryCatch)
+      case OptSelect(offset, value, name) => visitOptSelect(offset, value, name)
 
       case Lookup(offset, value, index) => visitLookup(offset, value, index)
+      case OptLookup(offset, value, index) => visitOptLookup(offset, value, index)
 
       case Slice(offset, value, start, end, stride) => visitSlice(offset, value, start, end, stride)
       case Function(offset, params, body) => visitMethod(body, params, offset)
@@ -267,6 +269,37 @@ class Evaluator(parseCacheP: collection.mutable.Map[String, fastparse.Parsed[(Ex
     }
   }
 
+  def visitOptSelect(offset: Int, value: Expr, name: String)
+                    (implicit scope: ValScope, fileScope: FileScope): Val = {
+    visitExpr(value) match {
+      case Val.Null => Val.Null
+      case obj: Val.Obj => obj.value(name, offset)
+      case r => Error.fail(s"attempted to index a ${r.prettyName} with string ${name}", offset)
+    }
+  }
+
+  def visitOptLookup(offset: Int, value: Expr, index: Expr)
+                    (implicit scope: ValScope, fileScope: FileScope): Val = {
+    visitExpr(value) match {
+      case Val.Null => Val.Null
+      case nonNull => (nonNull, visitExpr(index)) match {
+        case (v: Val.Arr, i: Val.Num) =>
+          if (i.value > v.value.length) Error.fail(s"array bounds error: ${i.value} not within [0, ${v.value.length})", offset)
+          val int = i.value.toInt
+          if (int != i.value) Error.fail("array index was not integer: " + i.value, offset)
+          try v.value(int).force
+          catch Error.tryCatchWrap(offset)
+        case (v: Val.Str, i: Val.Num) => Val.Str(new String(Array(v.value(i.value.toInt))))
+        case (v: Val.Obj, i: Val.Str) =>
+          val ref = v.value(i.value, offset)
+          try ref
+          catch Error.tryCatchWrap(offset)
+        case (lhs, rhs) =>
+          Error.fail(s"attempted to index a ${lhs.prettyName} with ${rhs.prettyName}", offset)
+      }
+    }
+  }
+
   def visitImportStr(offset: Int, value: String)(implicit scope: ValScope, fileScope: FileScope) = {
     val (p, str) = resolveImport(value, offset)
     Val.Str(cachedImportedStrings.getOrElseUpdate(p, str))
@@ -314,6 +347,11 @@ class Evaluator(parseCacheP: collection.mutable.Map[String, fastparse.Parsed[(Ex
       case Expr.BinaryOp.`default` =>
                 try visitExpr(lhs, true)
                 catch { case e: Error => visitExpr(rhs, true) }
+      case Expr.BinaryOp.`??` =>
+        visitExpr(lhs) match {
+          case Val.Null => visitExpr(rhs)
+          case lhsVal => lhsVal
+        }
       // && and || are handled specially because unlike the other operators,
       // these short-circuit during evaluation in some cases when the LHS is known.
       case Expr.BinaryOp.`&&` | Expr.BinaryOp.`||` =>

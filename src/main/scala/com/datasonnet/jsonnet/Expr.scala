@@ -108,6 +108,7 @@ object Expr{
     case object `&&` extends Op
     case object `||` extends Op
     case object `default` extends Op
+    case object `??` extends Op
 
 }
   case class AssertExpr(offset: Int, asserted: Member.AssertStmt, returned: Expr) extends Expr
@@ -119,7 +120,9 @@ object Expr{
   case class Error(offset: Int, value: Expr) extends Expr
   case class Apply(offset: Int, value: Expr, args: Args) extends Expr
   case class Select(offset: Int, value: Expr, name: String) extends Expr
+  case class OptSelect(offset: Int, value: Expr, name: String) extends Expr
   case class Lookup(offset: Int, value: Expr, index: Expr) extends Expr
+  case class OptLookup(offset: Int, value: Expr, index: Expr) extends Expr
   case class Slice(offset: Int,
                    value: Expr,
                    start: Option[Expr],

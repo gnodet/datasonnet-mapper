@@ -22,3 +22,24 @@ In addition to the https://jsonnet.org/ref/language.html[Jsonnet language], Data
 -------
 
 *See Also:* xref:headers.adoc#_miscellaneous_properties[`default` header]
+
+- `??` operator (null coalescing) - returns the left-hand side if it is not `null`, otherwise evaluates and returns the right-hand side. Unlike `default`, which catches any error, `??` only checks for `null` values. The right-hand side is lazily evaluated (short-circuit). Has the lowest precedence of all binary operators (lower than `||`, `&&`, arithmetic, etc.), so `x ?? 1 + 2` is parsed as `x ?? (1 + 2)`. For example:
+-------
+    {
+        withNull: null ?? "fallback",
+        withValue: "value" ?? "fallback",
+        withPayload: payload.currency ?? "USD",
+        chained: null ?? null ?? "final",
+        withArithmetic: null ?? 1 + 2
+    }
+-------
+
+- `?.` operator (optional chaining) - safely accesses fields or indices on a value that may be `null`. If the value is `null`, the entire expression evaluates to `null` instead of throwing an error. Can be chained and combined with `??`. For example:
+-------
+    {
+        nullSafe: payload.address?.city,
+        chained: payload.order?.customer?.email,
+        withIndex: payload.items?[0],
+        withFallback: payload.address?.city ?? "Unknown"
+    }
+-------
